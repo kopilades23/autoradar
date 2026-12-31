@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -17,12 +19,15 @@ import parseurs
 ENTETES = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.6"}
 
+DUREE_SESSION = 3600
+
 
 class TransportHttp:
     def __init__(self, leparking: str = "https://www.leparking.fr"):
         self.leparking = leparking
         self._sessions: dict[str, AsyncSession] = {}
         self._visites: set[str] = set()
+        self._ouverte: dict[str, float] = {}      # heure d'ouverture des sessions (cookies)
 
     def _session(self, source: str) -> AsyncSession:
         s = self._sessions.get(source)
@@ -65,8 +70,23 @@ class TransportHttp:
             return {"status": 0}
         return {"status": 0}
 
+    async def _oublier(self, source: str) -> None:
+        """Ferme la session d'un site : la suivante repartira avec des cookies neufs."""
+        s = self._sessions.pop(source, None)
+        self._visites.discard(source)
+        self._ouverte.pop(source, None)
+        if s:
+            try:
+                await s.close()
+            except Exception:
+                pass
+
     async def _leparking(self, ctx: dict) -> dict:
+        # le serveur tourne des semaines : une session trop vieille a des cookies expirés
+        if time.time() - self._ouverte.get("leparking", time.time()) > DUREE_SESSION:
+            await self._oublier("leparking")
         s = self._session("leparking")
+        self._ouverte.setdefault("leparking", time.time())
         if "leparking" not in self._visites:   # 1re visite : cookies de session du site
             try:
                 await s.get(self.leparking + "/")
@@ -77,6 +97,11 @@ class TransportHttp:
                          headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
                                   "X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*",
                                   "Referer": self.leparking + "/", "Origin": self.leparking})
-        if r.status_code >= 400:
-            return {"status": r.status_code}
-        return await asyncio.to_thread(parseurs.leparking, r.text, self.leparking)
+        res = {"status": r.status_code} if r.status_code >= 400 else \
+            await asyncio.to_thread(parseurs.leparking, r.text, self.leparking)
+        if res.get("status", 0) >= 400:            # diagnostic dans les journaux : refus du site ou réponse inattendue ?
+            titre = re.search(r"<title>(.{0,80})", r.text or "", re.S)
+            print(f"leparking refuse : HTTP {r.status_code}, serveur={r.headers.get('server')}, "
+                  f"cf-mitigated={r.headers.get('cf-mitigated')}, taille={len(r.text or '')}, "
+                  f"titre={titre.group(1).strip() if titre else None!r}", flush=True)
+        return res

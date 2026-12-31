@@ -53,6 +53,8 @@ MOT_DE_PASSE = os.environ.get("AUTORADAR_MOT_DE_PASSE", "")
 PUBLIC = os.environ.get("AUTORADAR_PUBLIC") == "1"
 # Limite par visiteur (site public) : évite qu'un robot ou un curieux fasse bloquer le serveur par les sites
 LIMITE_MINUTE = int(os.environ.get("AUTORADAR_LIMITE_MINUTE", "90"))
+LIMITE_FICHES = LIMITE_MINUTE * 4      # lectures de fiches : une recherche en déclenche plusieurs dizaines
+TAILLE_MAX_POST = 64 * 1024
 DOMAINE = os.environ.get("AUTORADAR_DOMAINE", "labonneoccaz.fr").strip().lower()
 REDIRECTION = os.environ.get("AUTORADAR_REDIRECTION") == "1"
 # Photos du guide (Wikimedia Commons, licences libres) : téléchargées une fois, réduites, puis servies par le site
@@ -135,13 +137,13 @@ _appels: dict[str, deque] = defaultdict(deque)
 _verrou = threading.Lock()
 
 
-def _trop(ip: str) -> bool:
+def _trop(ip: str, limite: int = LIMITE_MINUTE) -> bool:
     maintenant = time.time()
     with _verrou:
         d = _appels[ip]
         while d and maintenant - d[0] > 60:
             d.popleft()
-        if len(d) >= LIMITE_MINUTE:
+        if len(d) >= limite:
             return True
         d.append(maintenant)
         if len(_appels) > 5000:
@@ -191,7 +193,7 @@ class Handler(SimpleHTTPRequestHandler):
         return False
 
     def _hote(self) -> str:
-        return (self.headers.get("Host") or "").split(":")[0].strip().lower()
+        return ((getattr(self, "headers", None) or {}).get("Host") or "").split(":")[0].strip().lower()
 
     def _officiel(self) -> bool:
         """Référencement seulement sur le vrai nom de domaine (pas sur onrender.com ni en local : pas de doublon)."""
@@ -204,11 +206,62 @@ class Handler(SimpleHTTPRequestHandler):
         # en-têtes de sécurité (HSTS seulement sur le vrai domaine, servi en HTTPS)
         if self._officiel():
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            self.send_header("Content-Security-Policy", "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
+        if not self._cache_pose:          # fichiers du site : pages toujours revérifiées, styles et images gardés
+            chemin, _, requete = self.path.partition("?")
+            if self._statut == 200 and chemin == "/site.css" and requete.startswith("v="):
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            elif self._statut == 200 and re.search(r"\.(png|ico|svg|webp|css)$", chemin):
+                self.send_header("Cache-Control", "public, max-age=86400")
+            else:
+                self.send_header("Cache-Control", "no-cache")
         super().end_headers()
+        if self._tete:                    # requête HEAD : en-têtes seulement
+            self.wfile = io.BytesIO()
+
+    # -- petits réglages communs --
+    server_version, sys_version = "LaBonneOccaz", ""
+    path = ""                             # requête illisible : end_headers est appelé avant la lecture de l'adresse
+    _cache_pose, _statut, _tete = False, 200, False
+
+    def send_response(self, code, message=None):
+        self._statut, self._cache_pose = int(code), False
+        super().send_response(code, message)
+
+    def send_header(self, cle, valeur):
+        if cle.lower() == "cache-control":
+            self._cache_pose = True
+        super().send_header(cle, valeur)
+
+    def do_HEAD(self):
+        sortie, self._tete = self.wfile, True
+        try:
+            if self.path.startswith("/api/"):     # ne déclenche jamais de recherche
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.do_GET()
+        finally:
+            self.wfile, self._tete = sortie, False
+
+    def list_directory(self, path):               # jamais de liste de fichiers
+        self.send_error(404)
+
+    def send_error(self, code, message=None, explain=None):
+        page = STATIC_DIR / "404.html"
+        if code != 404 or not page.is_file():
+            return super().send_error(code, message, explain)
+        corps = page.read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
 
     def _texte(self, body: str, ctype: str) -> None:
         b = body.encode("utf-8")
@@ -233,10 +286,11 @@ class Handler(SimpleHTTPRequestHandler):
         return False
 
     def _ip(self) -> str:
-        return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        # CF-Connecting-IP est posé par Cloudflare (devant Render) ; X-Forwarded-For peut être inventé par le visiteur
+        return (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
 
-    def _limite(self) -> bool:
-        if PUBLIC and _trop(self._ip()):
+    def _limite(self, genre: str = "", limite: int = LIMITE_MINUTE) -> bool:
+        if PUBLIC and _trop(genre + self._ip(), limite):
             self._json({"erreur": "trop de requêtes", "message": "Patientez une minute."}, 429)
             return True
         return False
@@ -275,6 +329,8 @@ class Handler(SimpleHTTPRequestHandler):
                                "application/xml")
         if not self._autorise():
             return
+        if self._officiel() and self.path.partition("?")[0] in ("/base.html", "/api/annonces", "/404.html"):   # outils du PC
+            return self.send_error(404)
         # Guide d'achat : adresses propres (/guide/peugeot-208 -> peugeot-208.html) ; l'ancienne forme .html redirige
         chemin, _, requete = self.path.partition("?")
         m = re.fullmatch(r"/guide/photo/(?:(\d{3,4})/)?([a-z0-9-]{2,40})\.webp", chemin)
@@ -321,8 +377,9 @@ class Handler(SimpleHTTPRequestHandler):
                     "_differe": _q(qs, "differe") == "1",
                 }
                 return self._json(MOTEUR.run(MOTEUR.rechercher(_q(qs, "source", ""), q)))
-        except Exception as e:  # erreur lisible côté interface
-            return self._json({"erreur": type(e).__name__, "message": str(e)[:300]}, 500)
+        except Exception as e:  # détail dans les journaux seulement
+            print(f"erreur {u.path} : {type(e).__name__} {str(e)[:300]}", flush=True)
+            return self._json({"erreur": "serveur", "message": "Erreur passagère, réessayez."}, 500)
         return super().do_GET()
 
     def _photo(self, cle: str, largeur: int = 1280):
@@ -348,18 +405,26 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(donnees)
 
     def do_POST(self):
-        if not self._autorise():      # lecture des fiches : non comptée (elle découle d'une recherche déjà comptée)
+        if not self._autorise():
+            return
+        if self._limite("fiches:", LIMITE_FICHES):
             return
         u = urlparse(self.path)
         try:
-            n = int(self.headers.get("Content-Length") or 0)
+            taille = self.headers.get("Content-Length") or "0"
+            if not taille.isdigit() or int(taille) > TAILLE_MAX_POST:
+                self.close_connection = True
+                return self._json({"erreur": "parametre", "message": "Requête trop grande."}, 413)
+            n = int(taille)
             corps = json.loads(self.rfile.read(n) or b"{}") if n else {}
             if u.path == "/api/fiches":
                 liens = [l for l in corps.get("liens") or [] if isinstance(l, str)][:12]
                 return self._json(MOTEUR.run(MOTEUR.fiches(corps.get("source", ""), liens), timeout=240))
         except Exception as e:
-            return self._json({"erreur": type(e).__name__, "message": str(e)[:300]}, 500)
+            print(f"erreur {u.path} : {type(e).__name__} {str(e)[:300]}", flush=True)
+            return self._json({"erreur": "serveur", "message": "Erreur passagère, réessayez."}, 500)
         self.send_response(404)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def log_message(self, fmt, *args):

@@ -94,6 +94,9 @@ JS_PAR_GENRE = {"next": FETCH_NEXT_JS, "liste": FETCH_LISTE_JS, "fiche": FETCH_F
 EXTRA_ONGLETS: dict[str, str] = {}
 # Sites qui refusent les connexions venant de serveurs (hébergeurs) : ignorés en mode « http »
 HORS_LIGNE_HTTP = {"zoomcar"}
+# Site qui refuse : on le laisse tranquille un moment (sinon chaque recherche attend 6 s pour rien)
+PAUSE_BLOCAGE = {"leparking": 6 * 3600}
+PAUSE_DEFAUT = 180
 
 
 def _marquer_miroirs(cartes: list[dict]) -> list[dict]:
@@ -421,6 +424,9 @@ _PAS_UNE_VILLE = set("renault dacia peugeot citroen ds opel fiat nissan toyota v
                      "garantie mois annexe potentiellement voir details les la le des du de sur".split())
 
 
+_NOM_COUPE = {"sur", "sous", "en", "lez", "saint", "sainte"}
+
+
 def commune_dep(nom: str) -> Optional[str]:
     """Département d'une commune (la plus peuplée de ce nom), d'après la table Etalab embarquée."""
     global _COMMUNES
@@ -438,8 +444,11 @@ def ville_dans(texte: str) -> tuple[Optional[str], Optional[str]]:
         mots = _nom_lieu(bout).split()
         for n in range(min(len(mots), 6), 0, -1):          # suites de mots, les plus longues d'abord
             for i in range(len(mots) - n + 1):
-                if mots[i] in _PAS_UNE_VILLE or mots[i + n - 1] in _PAS_UNE_VILLE:
+                article = n > 1 and mots[i] in ("le", "la", "les")   # Le Mans, La Rochelle, Le Perreux-sur-Marne…
+                if (mots[i] in _PAS_UNE_VILLE and not article) or mots[i + n - 1] in _PAS_UNE_VILLE:
                     continue                               # « RENAULT », « GROUPE »… ne commencent/finissent pas une ville
+                if (i and mots[i - 1] in _NOM_COUPE) or (i + n < len(mots) and mots[i + n] in ("sur", "sous")):
+                    continue                               # bout d'un nom plus long (« Cosne-sur-LOIRE ») : pas cette ville
                 cand = " ".join(mots[i:i + n])
                 if len(cand) >= 3 and (d := commune_dep(cand)):
                     return cand.title(), d
@@ -677,6 +686,8 @@ class Moteur:
                 if st in (403, 429, 503):
                     if essai == 2:
                         (self.statut if source in self.statut else self.statut_extra)[source] = "bloque"
+                        if self.http:
+                            self.frein[source] = time.time() + PAUSE_BLOCAGE.get(source, PAUSE_DEFAUT)
                         raise SiteBloque(source)
                     await asyncio.sleep(1.5 * (essai + 1) + random.random())
                     continue
@@ -706,8 +717,9 @@ class Moteur:
         out = [{"id": int(v["value"]), "label": v["label"], "top": str(v["value"]) in tops}
                for v in (tx.get("makes") or {}).values() if isinstance(v, dict)]
         out.sort(key=lambda m: norm(m["label"]))
-        self.catalogue["marques"] = out
-        self._sauver_catalogue()
+        if out:
+            self.catalogue["marques"] = out
+            self._sauver_catalogue()
         return out
 
     async def modeles(self, marque_id: int) -> list[dict]:
@@ -720,8 +732,9 @@ class Moteur:
         modeles = [{"cle": f"m:{x['value']}", "label": x["label"]} for x in (tx.get("models") or {}).get(k, [])]
         nat = lambda s: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s["label"])]
         out = sorted(lignes, key=nat) + sorted(modeles, key=nat)
-        self.catalogue["modeles"][k] = out
-        self._sauver_catalogue()
+        if out:                      # liste vide = site muet à cet instant : ne pas la mémoriser
+            self.catalogue["modeles"][k] = out
+            self._sauver_catalogue()
         return out
 
     # ------------------------------------------------------------------ recherche
