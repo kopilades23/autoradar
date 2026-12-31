@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>La Bonne Occaz — Voitures d'occasion de tous les sites</title>
-  <meta name="description" content="Toutes les annonces de voitures d'occasion (Leboncoin, La Centrale, AutoScout24…) en une recherche. Filtres par équipements, sans les voitures accidentées." />
+  <meta name="description" content="Toutes les annonces de voitures d'occasion (Leboncoin, AutoScout24, L'argus…) en une recherche. Filtres par équipements, sans les voitures accidentées." />
   <link rel="canonical" href="https://labonneoccaz.fr/" />
   <meta name="theme-color" content="#08080a" />
   <link rel="manifest" href="/manifest.json" />
@@ -18,11 +18,11 @@
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:url" content="https://labonneoccaz.fr/" />
   <meta property="og:title" content="La Bonne Occaz — Voitures d'occasion de tous les sites" />
-  <meta property="og:description" content="Toutes les annonces de voitures d'occasion (Leboncoin, La Centrale, AutoScout24…) en une recherche. Filtres par équipements, sans les voitures accidentées." />
+  <meta property="og:description" content="Toutes les annonces de voitures d'occasion (Leboncoin, AutoScout24, L'argus…) en une recherche. Filtres par équipements, sans les voitures accidentées." />
   <meta property="og:image" content="https://labonneoccaz.fr/icone-512.png" />
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[
     {"@type":"WebSite","@id":"https://labonneoccaz.fr/#site","name":"La Bonne Occaz","alternateName":"labonneoccaz.fr","url":"https://labonneoccaz.fr/","inLanguage":"fr-FR",
-     "description":"Moteur de recherche de voitures d'occasion : les annonces de Leboncoin, La Centrale, AutoScout24, L'argus, ParuVendu, Auto-Sélection, Renew et Autosphere en une seule recherche."},
+     "description":"Moteur de recherche de voitures d'occasion : les annonces de Leboncoin, AutoScout24, L'argus, ParuVendu, Auto-Sélection, Renew et Autosphere en une seule recherche."},
     {"@type":"Organization","@id":"https://labonneoccaz.fr/#org","name":"La Bonne Occaz","parentOrganization":{"@type":"Organization","name":"Sodeev","url":"https://sodeev.com"},"url":"https://labonneoccaz.fr/","logo":"https://labonneoccaz.fr/icone-512.png","email":"contact@labonneoccaz.fr"},
     {"@type":"WebApplication","name":"La Bonne Occaz","url":"https://labonneoccaz.fr/","applicationCategory":"SearchApplication","operatingSystem":"Tous","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},
      "featureList":["Recherche simultanée sur plusieurs sites d'annonces","Détection des véhicules à risque (moteur, turbo, boîte HS…)","Filtres par options : audio premium, toit panoramique, CarPlay…","Tri par prix sur toutes les annonces","Favoris"]}
@@ -307,7 +307,9 @@
     .vendeur.pro { color: #bae6fd; background: rgba(56,189,248,.14); box-shadow: inset 0 0 0 1px rgba(56,189,248,.3); }
     .vendeur.part { color: #fde68a; background: rgba(251,191,36,.12); box-shadow: inset 0 0 0 1px rgba(251,191,36,.3); }
     .sites { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; }
+    #resultats { scroll-margin-top: 92px; } @media (max-width: 639px) { #resultats { scroll-margin-top: 64px; } }
     .site { display: inline-flex; align-items: center; gap: 5px; }
+    .site.lien a { color: #a1a1aa; font-weight: 600; font-size: inherit; } .site.lien a:hover { color: #ff5b1f; }
     .site button { font-weight: 600; color: #e4e4e7; transition: color .2s, opacity .2s; }
     .site button:hover { color: #fff; }
     .site a { color: #71717a; font-size: 13px; transition: color .2s; } .site a:hover { color: #ff5b1f; }
@@ -982,12 +984,12 @@
       ["provence-alpes-cote-d-azur", "Provence-Alpes-Côte d'Azur"], ["outre-mer", "Outre-mer"]].map(([k, l]) => [k, l, ""]);
     const peindreRegion = menuDeroulant($("#ddRegion"), REGIONS, () => state.region || "", (v) => {
       state.region = v || "";
-      if (state.crit && $("#marque").value) lancer();
+      if (state.crit) lancer();
     });
 
     // Recherche déjà lancée : tout changement de critère relance la recherche automatiquement
     for (const id of ["modele", "prix_max", "km_max", "annee_min", "annee_max", "puissance_min", "puissance_max"])
-      $("#" + id).addEventListener("change", () => { if (state.crit && $("#marque").value) lancer(); });
+      $("#" + id).addEventListener("change", () => { if (state.crit) lancer(); });
     $("#verifOnly").addEventListener("click", () => {
       state.verifOnly = !state.verifOnly; store.set("live.verifOnly", state.verifOnly ? "1" : "0");
       renderChips(); if (state.crit) render(false);
@@ -1096,8 +1098,10 @@
       $("#resultats").scrollIntoView({ behavior: "smooth", block: "start" });
       for (const s of sourcesAInterroger()) chargerSource(s, run);
       const nomRegion = (REGIONS.find(r => r[0] === state.region) || [])[1];
-      $("#noteRegion").classList.toggle("hidden", !state.region);
-      if (state.region) $("#noteRegion").textContent = `Région ${nomRegion} : seules les annonces situées dans la région sont affichées `
+      const sansMarque = !c.marque;
+      $("#noteRegion").classList.toggle("hidden", !state.region && !sansMarque);
+      $("#noteRegion").textContent = sansMarque ? "Sans marque choisie, seule une partie des sites peut répondre. Choisissez une marque pour chercher sur tous les sites." : "";
+      if (state.region) $("#noteRegion").textContent += (sansMarque ? " " : "") + `Région ${nomRegion} : seules les annonces situées dans la région sont affichées `
         + `(celles dont le lieu n'est pas indiqué sont mises de côté). Plus de pages sont parcourues automatiquement sur chaque site.`;
       const cleSuivi = [c.marque_label, c.modele_label, state.region].join("|");   // une seule fois par véhicule/région recherchés
       if (cleSuivi !== state.dernierSuivi) { state.dernierSuivi = cleSuivi;
@@ -1231,7 +1235,7 @@
       node.style.setProperty("--d", `${Math.min(i, 10) * 60}ms`);
       if (!anim) { node.classList.remove("reveal"); node.classList.add("no-anim"); }
       node.addEventListener("animationend", (e) => { if (e.animationName === "reveal") node.classList.remove("reveal"); });
-      const lk = $("[data-link]", node); lk.href = a.lien_origine || a.lien;
+      const lk = $("[data-link]", node); lk.href = [a.lien_origine, a.lien].find(u => /^https?:\/\//i.test(u || "")) || "#";
       lk.setAttribute("aria-label", `Voir l'annonce : ${a.titre || "véhicule"}${a.prix ? ", " + fmt.format(a.prix) + " €" : ""} (nouvel onglet)`);
       const img = $("[data-img]", node); img.src = a.image || PLACEHOLDER; img.alt = a.titre;
       img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; };
@@ -1455,9 +1459,11 @@
       const item = (k) => {
         const via = CHIPS[k].via, st = state.src[via];
         const href = k === "leboncoin" ? lienLeboncoin(c) : k === "lacentrale" ? lienLaCentrale(c) : st.lien;
-        const cls = st.erreur ? "ko" : masques.has(k) ? "off" : st.charge ? "charge" : "";
-        const titre = st.erreur ? "Indisponible pour le moment" : masques.has(k) ? "Afficher ses annonces" : "Masquer ses annonces";
-        return `<span class="site ${cls}"><button type="button" data-masque="${k}" title="${titre}" ${st.erreur ? "disabled" : ""}>${CHIPS[k].nom}</button>`
+        const muet = st.erreur && !state.annonces.some(a => cleSite(a) === k);
+        if (muet && href) return `<span class="site lien"><a href="${href}" target="_blank" rel="noopener" title="Ouvrir votre recherche directement sur ${CHIPS[k].nom}">${CHIPS[k].nom} ↗</a></span>`;
+        const cls = muet ? "ko" : masques.has(k) ? "off" : st.charge ? "charge" : "";
+        const titre = muet ? "Indisponible pour le moment" : masques.has(k) ? "Afficher ses annonces" : "Masquer ses annonces";
+        return `<span class="site ${cls}"><button type="button" data-masque="${k}" title="${titre}" ${muet ? "disabled" : ""}>${CHIPS[k].nom}</button>`
           + (href ? `<a href="${href}" target="_blank" rel="noopener" title="Ouvrir la recherche sur ${CHIPS[k].nom}" aria-label="Ouvrir ${CHIPS[k].nom}">↗</a>` : "") + `</span>`;
       };
       $("#srcBar").innerHTML = `<div class="sites"><span class="text-[13px] text-zinc-500">Sites</span>`
@@ -1531,10 +1537,15 @@
       try { await marquesPretes; }
       catch { $("#marque").innerHTML = `<option value="">Catalogue indisponible — le serveur tourne-t-il ?</option>`; return; }
       if (p.get("region") && REGIONS.some(r => r[0] === p.get("region"))) { state.region = p.get("region"); peindreRegion(); }
-      if (/^\d{1,9}$/.test(p.get("marque") || "") && $(`#marque option[value="${p.get("marque")}"]`)) {   // lien partagé (marque inconnue : ignoré)
+      const CHAMPS = ["prix_max", "km_max", "annee_min", "annee_max", "puissance_min", "puissance_max"];
+      if (!p.get("marque") && (state.region || state.opts.size || state.carbus.size || CHAMPS.some(k => p.get(k)))) {   // recherche sans marque
+        for (const k of CHAMPS) if (/^\d{1,9}$/.test(p.get(k) || "")) $("#" + k).value = p.get(k);
+        lancer();
+      }
+      else if (/^\d{1,9}$/.test(p.get("marque") || "") && $(`#marque option[value="${p.get("marque")}"]`)) {   // lien partagé (marque inconnue : ignoré)
         $("#marque").value = p.get("marque"); majMarque();
         await chargerModeles(p.get("marque"), p.get("modele"));
-        for (const k of ["prix_max", "km_max", "annee_min", "annee_max", "puissance_min", "puissance_max"]) if (p.get(k)) $("#" + k).value = p.get(k);
+        for (const k of CHAMPS) if (p.get(k)) $("#" + k).value = p.get(k);
         lancer();
       }
     })();
