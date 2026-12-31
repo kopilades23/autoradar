@@ -134,7 +134,7 @@ def page(chemin: str, titre: str, description: str, corps: str, jsonld: list, im
   <footer class="pied">
     <div>
       <p class="brand-pied">La Bonne <b>Occaz</b></p>
-      <p>Moteur de recherche de voitures d'occasion : Leboncoin, AutoScout24, L'argus, ParuVendu et d'autres sites en une seule recherche.</p>
+      <p>Moteur de recherche de voitures d'occasion : Leboncoin, La Centrale, AutoScout24, L'argus, ParuVendu et d'autres sites en une seule recherche.</p>
     </div>
     <nav aria-label="Guides">
       <p class="titre-pied">Guides</p>
@@ -232,7 +232,7 @@ def page_modele(m: dict) -> str:
         </div>
         <div class="actions">
           <a class="btn" href="{e(url_recherche(m))}">Voir les annonces {e(nom)} <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-          <span class="note">Leboncoin, AutoScout24, L'argus… en une recherche</span>
+          <span class="note">Leboncoin, La Centrale, AutoScout24… en une recherche</span>
         </div>
       </div>
       <div class="hero-vis">{photo(m['photo'], f"{nom} d'occasion", "ph-hero", credit=True, prioritaire=True) or silhouette(m['carrosserie'], m['couleur'], 'h', 'car big')}</div>
