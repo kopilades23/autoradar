@@ -206,5 +206,53 @@
   "auteur": "Carlquinn",
   "licence": "CC BY-SA 4.0",
   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "swift-3": {
+  "titre": "2018 Suzuki Swift SZ5 Boosterjet SHVS 1.0 Front.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/2018_Suzuki_Swift_SZ5_Boosterjet_SHVS_1.0_Front.jpg/1280px-2018_Suzuki_Swift_SZ5_Boosterjet_SHVS_1.0_Front.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2018_Suzuki_Swift_SZ5_Boosterjet_SHVS_1.0_Front.jpg",
+  "auteur": "Vauxford",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "swift-2": {
+  "titre": "2012 Suzuki Swift SZ4 1.2 Front.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/2012_Suzuki_Swift_SZ4_1.2_Front.jpg/1280px-2012_Suzuki_Swift_SZ4_1.2_Front.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2012_Suzuki_Swift_SZ4_1.2_Front.jpg",
+  "auteur": "Vauxford",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "i20-2": {
+  "titre": "2015 Hyundai i20 Premium SE MPi 1.4 Front.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/2015_Hyundai_i20_Premium_SE_MPi_1.4_Front.jpg/1280px-2015_Hyundai_i20_Premium_SE_MPi_1.4_Front.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2015_Hyundai_i20_Premium_SE_MPi_1.4_Front.jpg",
+  "auteur": "Vauxford",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "mazda2-3": {
+  "titre": "Mazda2 1.5 SKYACTIV-G 115 i-ELOOP Sports-Line Cyanitblau-Metallic Vorderansicht LED-Scheinwerfer.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Mazda2_1.5_SKYACTIV-G_115_i-ELOOP_Sports-Line_Cyanitblau-Metallic_Vorderansicht_LED-Scheinwerfer.jpg/1280px-Mazda2_1.5_SKYACTIV-G_115_i-ELOOP_Sports-Line_Cyanitblau-Metallic_Vorderansicht_LED-Scheinwerfer.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Mazda2_1.5_SKYACTIV-G_115_i-ELOOP_Sports-Line_Cyanitblau-Metallic_Vorderansicht_LED-Scheinwerfer.jpg",
+  "auteur": "Kickaffe (Mario von Berg)",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "mazda3-3": {
+  "titre": "2017 Mazda3 SKYACTIV-G 2.0 Front.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/2017_Mazda3_SKYACTIV-G_2.0_Front.jpg/1280px-2017_Mazda3_SKYACTIV-G_2.0_Front.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2017_Mazda3_SKYACTIV-G_2.0_Front.jpg",
+  "auteur": "Vauxford",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
+ },
+ "aygo-2": {
+  "titre": "2017 Toyota Aygo X-Style VVT-I 1.0 Front.jpg",
+  "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/2017_Toyota_Aygo_X-Style_VVT-I_1.0_Front.jpg/1280px-2017_Toyota_Aygo_X-Style_VVT-I_1.0_Front.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2017_Toyota_Aygo_X-Style_VVT-I_1.0_Front.jpg",
+  "auteur": "Vauxford",
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0"
  }
 }
