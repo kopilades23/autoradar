@@ -95,7 +95,7 @@ EXTRA_ONGLETS: dict[str, str] = {}
 # Sites qui refusent les connexions venant de serveurs (hébergeurs) : ignorés en mode « http »
 HORS_LIGNE_HTTP = {"zoomcar"}
 # Site qui refuse : on le laisse tranquille un moment (sinon chaque recherche attend 6 s pour rien)
-PAUSE_BLOCAGE = {"leparking": 6 * 3600}
+PAUSE_BLOCAGE = {"leparking": 3600}
 PAUSE_DEFAUT = 180
 
 

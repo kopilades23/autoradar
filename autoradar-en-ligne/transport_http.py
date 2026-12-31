@@ -104,4 +104,5 @@ class TransportHttp:
             print(f"leparking refuse : HTTP {r.status_code}, serveur={r.headers.get('server')}, "
                   f"cf-mitigated={r.headers.get('cf-mitigated')}, taille={len(r.text or '')}, "
                   f"titre={titre.group(1).strip() if titre else None!r}", flush=True)
+            await self._oublier("leparking")       # l'essai suivant repart avec une session neuve
         return res
