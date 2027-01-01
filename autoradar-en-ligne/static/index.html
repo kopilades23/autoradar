@@ -560,6 +560,7 @@
         <p id="progression" class="hidden items-center gap-2 text-sm text-zinc-300" role="status"></p>
         <div id="srcBar" class="flex flex-wrap gap-2"></div>
         <p id="noteRegion" class="hidden rounded-xl border border-sky-400/20 bg-sky-400/[0.06] px-3 py-2 text-xs text-sky-100/90"></p>
+        <p><a id="lienFiche" href="/guide/" target="_blank" rel="noopener" class="hidden text-sm font-semibold text-accent-soft underline-offset-4 hover:underline"></a></p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-2xl font-semibold tracking-tight"><span id="nbAff" class="tabular-nums">0</span> annonce<span id="nbAffS">s</span></h2>
           <div class="flex flex-wrap items-center gap-3">
@@ -1035,6 +1036,14 @@
     }
     $("#marque").addEventListener("change", (e) => chargerModeles(e.target.value));
 
+    /* ---------- Fiches fiabilité (guides/versions.py) : modèle du catalogue -> page ---------- */
+    const FICHES = { "m:20057": "peugeot-208", "m:1961": "renault-clio", "m:2090": "volkswagen-polo", "m:15663": "toyota-yaris", "m:19129": "dacia-sandero", "m:18264": "citroen-c3",
+      "m:2084": "volkswagen-golf", "m:19055": "peugeot-308", "m:20235": "renault-captur", "m:20237": "peugeot-2008", "m:19217": "peugeot-3008", "m:19264": "dacia-duster",
+      "m:74374": "toyota-c-hr", "m:2052": "toyota-corolla", "m:15222": "skoda-octavia", "m:1812": "kia-sportage", "m:74665": "tesla-model-3", "m:1624": "audi-a3",
+      "l:37": "bmw-serie-1", "m:20149": "bmw-serie-1", "m:18480": "bmw-serie-1", "m:18481": "bmw-serie-1", "m:18482": "bmw-serie-1", "m:19084": "bmw-serie-1",
+      "l:54": "mercedes-classe-a", "m:14869": "mercedes-classe-a", "m:18486": "mercedes-classe-a", "m:18487": "mercedes-classe-a", "m:20218": "mercedes-classe-a", "m:20165": "mercedes-classe-a",
+      "m:1965": "renault-megane", "m:1758": "ford-fiesta", "m:1918": "opel-corsa", "l:158": "volkswagen-tiguan", "m:19063": "volkswagen-tiguan" };
+
     /* ---------- Recherche ---------- */
     const txt = (sel) => { const o = sel.selectedOptions[0]; return o && o.value ? o.textContent : ""; };
     function criteres() {
@@ -1104,6 +1113,9 @@
       $("#noteRegion").textContent = sansMarque ? "Sans marque choisie, seule une partie des sites peut répondre. Choisissez une marque pour chercher sur tous les sites." : "";
       if (state.region) $("#noteRegion").textContent += (sansMarque ? " " : "") + `Région ${nomRegion} : seules les annonces situées dans la région sont affichées `
         + `(celles dont le lieu n'est pas indiqué sont mises de côté). Plus de pages sont parcourues automatiquement sur chaque site.`;
+      const fiche = FICHES[c.modele], lf = $("#lienFiche");          // fiche « quel moteur choisir » du modèle cherché
+      lf.classList.toggle("hidden", !fiche);
+      if (fiche) { lf.href = "/guide/" + fiche + "#versions"; lf.textContent = `${c.marque_label} ${c.modele_label.replace(/\s*\(tous\)/i, "")} : quel moteur choisir, lequel éviter ? →`; }
       const cleSuivi = [c.marque_label, c.modele_label, state.region].join("|");   // une seule fois par véhicule/région recherchés
       if (cleSuivi !== state.dernierSuivi) { state.dernierSuivi = cleSuivi;
         suivre("recherche", { marque: c.marque_label || "toutes", modele: c.modele_label || "tous", region: state.region || "france" }); }
