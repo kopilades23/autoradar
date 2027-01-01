@@ -19,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from donnees import CLASSEMENTS, MAJ, MAJ_TEXTE, MODELES, MOTEURS, SUPP  # noqa: E402
 from sources import ADAC, AGES, CLASSES, MOYENNES, SOURCES, TUV, UFC  # noqa: E402
 from entete import ENTETE_CSS, entete  # noqa: E402
+from moteurs import AVIS, MOTEUR, PIECES  # noqa: E402
+from versions import VERSIONS  # noqa: E402
 
 DOMAINE = "https://labonneoccaz.fr"
 # Photos libres de droits (Wikimedia Commons), servies par le site : /guide/photo/<cle>.webp
@@ -58,7 +60,7 @@ def silhouette(carrosserie: str, couleur: str, uid: str, classe: str = "car") ->
 
 TAILLES = {   # largeur d'affichage de chaque type d'image (le navigateur choisit le bon fichier, écrans Retina compris)
     "ph": "(max-width: 600px) 92vw, 300px", "ph-hero": "(max-width: 900px) 92vw, 540px", "ph-rang": "(max-width: 900px) 92vw, 230px",
-    "ph-gen": "150px", "ph-cred": "120px", "ph v0": "380px", "ph v1": "380px", "ph v2": "380px",
+    "ph-gen": "150px", "ph-ong": "72px", "ph-cred": "120px", "ph v0": "380px", "ph v1": "380px", "ph v2": "380px",
 }
 
 
@@ -239,10 +241,11 @@ def faq_ld(faq: list) -> dict:
 
 
 def carte_modele(m: dict, uid: str) -> str:
-    return f"""<a class="carte-mod" href="/guide/{m['slug']}" style="--c:{m['couleur']}">
+    n_ok, n_ko = compte(m["slug"])
+    return f"""<a class="carte-mod" href="/guide/{m['slug']}" data-nom="{e(m['marque'])} {e(m['modele'])}" style="--c:{m['couleur']}">
         <div class="carte-vis">{photo(m['photo'], f"{m['marque']} {m['modele']} d'occasion") or silhouette(m['carrosserie'], m['couleur'], uid)}</div>
         <div class="carte-txt"><p class="cat">{e(m['categorie'])}</p><h3>{e(m['marque'])} {e(m['modele'])}</h3>
-        <p class="ligne">{pastille(m['slug'])}</p></div></a>"""
+        <p class="ligne bilan">{f'<span class="ct ok">{n_ok} à choisir</span>' if n_ok else ''}{f'<span class="ct ko">{n_ko} à éviter</span>' if n_ko else '<span class="ct ok">aucune à écarter</span>'}</p></div></a>"""
 
 
 ICONES = {
@@ -259,6 +262,102 @@ def carte_classement(c: dict) -> str:
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{ICONES[c['slug']]}</svg></span>
         <span class="cl-txt"><b>{e(c['court'])}</b><small>{len(c['liste'])} modèles sélectionnés</small></span>
         <svg class="fl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>"""
+
+
+# --------------------------------------------------------------------------- fiabilité, version par version
+ENERGIES = {"E": "Essence", "D": "Diesel", "H": "Hybride", "L": "Électrique", "B": "Boîte"}
+RANG = {"ok": 0, "na": 1, "moy": 2, "ko": 3}
+PICTO = {"ok": '<path d="m5 12.5 4.5 4.5L19 7.5"/>', "moy": '<path d="M12 6.5v7M12 17.3v.2"/>', "ko": '<path d="m7 7 10 10M17 7 7 17"/>', "na": '<path d="M6 12h12"/>'}
+TITRES_AUSSI = ("Batterie 12 V", "Yaris 3 de février", "Châssis", "Suspension", "Vol", "Rappels", "Forts kilométrages", "Golf 8 des premiers", "Bras de suspension", "Infiltrations")
+
+
+def picto(avis: str) -> str:
+    return f'<span class="pic {avis}" aria-hidden="true"><svg viewBox="0 0 24 24">{PICTO[avis]}</svg></span>'
+
+
+def annees(de: int, a) -> str:
+    return f"depuis {de}" if a is None else str(de) if de == a else f"{de}-{a}"
+
+
+def lignes_triees(gen: dict) -> list:
+    """Versions à viser d'abord, puis par avis. Chaque ligne reçoit son avis, sa phrase, ses points et ses sources."""
+    out = []
+    for x in gen["lignes"]:
+        m = MOTEUR[x["cle"]]
+        out.append({**x, "avis": x.get("avis") or m["avis"], "dit": x.get("dit") or m["dit"], "points": x.get("points") or m["points"],
+                    "src": x.get("src") or m["src"], "preuve": m.get("preuve"), "outil": m.get("outil")})
+    return sorted(out, key=lambda x: (x["energie"] == "B", not x.get("top"), RANG[x["avis"]]))
+
+
+def compte(slug: str) -> tuple[int, int]:
+    """(versions conseillées, versions à éviter sauf preuve), boîtes non comprises."""
+    l = [x for gen in VERSIONS[slug] for x in lignes_triees(gen) if x["energie"] != "B"]
+    return sum(x["avis"] == "ok" for x in l), sum(x["avis"] == "ko" for x in l)
+
+
+def ligne_version(x: dict, ref: Refs) -> str:
+    pts = "".join(f"<li><b>{e(PIECES[k][0])}</b><p>{e(t)}</p><p class='quoi'>{e(PIECES[k][1])}</p><p class='test'><span>À regarder</span> {e(PIECES[k][2])}</p></li>"
+                  for k, t in x["points"])
+    preuve = f'<p class="preuve"><b>Ce qui change tout :</b> {e(x["preuve"][0].lower() + x["preuve"][1:])}</p>' if x["avis"] == "ko" else ""
+    outil = f'<a href="/guide/moteurs-a-eviter#{x["outil"]}">Vérifier avec la date et le kilométrage</a>' if x["outil"] else ""
+    ch = f' <em>{e(x["ch"])}</em>' if x["ch"] else ""
+    viser = '<span class="viser">À viser</span>' if x.get("top") else ""
+    return f"""<details class="ver {x['avis']}" data-e="{x['energie']}" data-de="{x['de']}" data-a="{x['a'] or 2099}">
+            <summary>{picto(x['avis'])}<span class="v-txt"><span class="v-nom">{e(x['nom'])}{ch}{viser}</span>
+              <span class="v-meta">{ENERGIES[x['energie']]} · {annees(x['de'], x['a'])} · <b>{AVIS[x['avis']]}</b></span><span class="v-dit">{e(x['dit'])}</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="v-corps">{preuve}<ul class="pts">{pts}</ul><p class="v-src">{outil}<span>Sources{ref(*x['src'])}</span></p></div></details>"""
+
+
+def choix_version(m: dict, ref: Refs) -> str:
+    gens = VERSIONS[m["slug"]]
+    nom = f"{m['marque']} {m['modele']}"
+    onglets = "".join(
+        f'<button type="button" class="ong" data-g="{i}" aria-pressed="{"true" if i == 0 else "false"}">'
+        + (photo(gen["photo"], "", "ph-ong") if gen["photo"] else '<span class="ph-ong vide"></span>')
+        + f'<span><b>{e(gen["nom"])}</b><small>{annees(gen["de"], gen["a"])}</small></span></button>' for i, gen in enumerate(gens))
+    blocs = ""
+    for i, gen in enumerate(gens):
+        l = lignes_triees(gen)
+        viser = [x for x in l if x.get("top")] or [x for x in l if x["avis"] == "ok" and x["energie"] != "B"][:2]
+        fuir = [x for x in l if x["avis"] == "ko"]
+        prudence = sorted((x for x in l if x["avis"] == "moy"), key=lambda x: x["energie"] != "B")[:3]
+        def puces(t, vide):
+            return "".join(f"<li>{e(x['nom'])}{' ' + e(x['ch']) if x['ch'] else ''}</li>" for x in t) or f"<li class='vide'>{vide}</li>"
+        moteurs = "".join(ligne_version(x, ref) for x in l if x["energie"] != "B")
+        boites = "".join(ligne_version(x, ref) for x in l if x["energie"] == "B")
+        ens = [k for k in ENERGIES if k != "B" and any(x["energie"] == k for x in l)]
+        fin = gen["a"] or int(MAJ[:4])
+        filtres = ""
+        if len(l) > 3:
+            filtres = (f'<div class="filtres"><div class="chips" role="group" aria-label="Carburant"><button type="button" aria-pressed="true" data-f="">Tous</button>'
+                       + "".join(f'<button type="button" aria-pressed="false" data-f="{k}">{ENERGIES[k]}</button>' for k in ens)
+                       + f'</div><label>Année de la voiture<select><option value="">Toutes</option>{"".join(f"<option>{a}</option>" for a in range(fin, gen["de"] - 1, -1))}</select></label></div>')
+        blocs += f"""<section class="gen" data-g="{i}"><h3 class="gen-t">{e(gen['nom'])} <small>{annees(gen['de'], gen['a'])}</small></h3>
+          <div class="duo"><div class="ok">{picto('ok')}<div><b>À viser</b><ul>{puces(viser, "Aucune version ne se détache nettement : lisez la liste.")}</ul></div></div>
+            {f'<div class="ko">{picto("ko")}<div><b>À éviter, sauf preuve</b><ul>{puces(fuir, "")}</ul></div></div>' if fuir else f'<div class="moy">{picto("moy")}<div><b>Rien à écarter d&#39;office, mais à vérifier de près</b><ul>{puces(prudence, "Entretien et rappels.")}</ul></div></div>'}</div>
+          {filtres}<p class="aide">Touchez une ligne pour savoir quoi regarder sur la voiture.</p>
+          <div class="vers">{moteurs}<p class="rien" hidden>Aucune version ne correspond. Changez l'année ou le carburant.</p></div>
+          {f'<h4>Boîte automatique</h4><div class="vers boites">{boites}</div>' if boites else ''}</section>"""
+    return f"""<section class="choix" id="versions">
+      <h2 class="h-sec">Quelle {e(nom)} choisir ?</h2>
+      {f'<div class="onglets" role="group" aria-label="Génération">{onglets}</div>' if len(gens) > 1 else ''}
+      {blocs}
+      <p class="leg">Nos avis : <b class="ok">bon choix</b>, conseillé par une source ou sans défaut grave et répandu trouvé ; <b class="moy">à vérifier</b>, défaut connu mais contrôlable ;
+      <b class="ko">à éviter, sauf preuve</b>, casse connue ou version déconseillée ; <b class="na">peu de recul</b>, trop peu d'avis publiés. Ils résument des sources publiques et ne jugent pas une voiture précise.</p>
+    </section>"""
+
+
+JS_CHOIX = """<script>(function(){var S=document.getElementById("versions");if(!S)return;S.classList.add("js");
+      var G=[].slice.call(S.querySelectorAll(".gen")),O=[].slice.call(S.querySelectorAll(".ong"));
+      function montre(i){G.forEach(function(g){g.hidden=g.dataset.g!==String(i)});O.forEach(function(o){o.setAttribute("aria-pressed",String(o.dataset.g===String(i)))})}
+      O.forEach(function(o){o.addEventListener("click",function(){montre(o.dataset.g)})});
+      G.forEach(function(g){var en="",an="",V=[].slice.call(g.querySelectorAll(".ver")),B=[].slice.call(g.querySelectorAll(".chips button")),s=g.querySelector("select"),r=g.querySelector(".rien");
+        function filtre(){var n=0;V.forEach(function(v){var b=v.dataset.e==="B",ok=(b||!en||v.dataset.e===en)&&(!an||(+v.dataset.de<=+an&&+v.dataset.a>=+an));v.hidden=!ok;if(ok&&!b)n++});r.hidden=n>0}
+        B.forEach(function(b){b.addEventListener("click",function(){en=b.dataset.f;B.forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});filtre()})});
+        if(s)s.addEventListener("change",function(){an=s.value;filtre()})});
+      S.addEventListener("toggle",function(ev){if(ev.target.open&&window.umami)try{umami.track("version-ouverte",{version:document.title.split(" : ")[0]+" "+ev.target.querySelector(".v-nom").firstChild.textContent.trim()})}catch(_){}},true);
+      montre(G.length>1&&/^#g\\d$/.test(location.hash)?location.hash.slice(2):0)})();</script>"""
 
 
 # --------------------------------------------------------------------------- pages
@@ -278,16 +377,13 @@ def page_modele(m: dict) -> str:
     slug = m["slug"]
     chemin = f"/guide/{slug}"
     ref = Refs()
-    titre = f"{nom} : modèles et moteurs à éviter, fiabilité, prix"
-    desc = f"{nom} d'occasion : quel moteur choisir, lesquels éviter avec les dates, fiabilité chiffrée, prix et points à vérifier avant d'acheter."
+    titre = f"{nom} : quel moteur choisir, lequel éviter ?"
+    desc = f"{nom} d'occasion : les moteurs et années fiables, ceux à éviter, et quoi regarder sur la voiture (turbo, EGR, FAP, chaîne, boîte). Gratuit et sourcé."
     fil_html, fil_ld = fil(("Guide d'achat", "/guide/"), (nom, None))
 
-    def gen(x):
-        vignette = photo(x[2], f"{m['marque']} {x[0]}", "ph-gen") if len(x) > 2 else ""
-        return f'<li class="{"avec-ph" if vignette else ""}">{vignette}<div><b>{e(x[0])}</b><span>{e(x[1])}</span></div></li>'
-    gens = "".join(gen(x) for x in m["generations"])
-    ko = "".join(f'<li><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div><b>{e(a)}</b><p>{e(b)}{ref(*c)}</p></div></li>' for a, b, c in m["surveiller"])
-    ok = "".join(f'<li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg><div><b>{e(a)}</b><p>{e(b)}{ref(*c)}</p></div></li>' for a, b, c in m["conseilles"])
+    versions = choix_version(m, ref)
+    aussi_l = m.get("aussi") or [x for x in m["surveiller"] if x[0].startswith(TITRES_AUSSI)]
+    aussi = "".join(f'<li><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div><b>{e(t)}</b><p>{e(x)}{ref(*c)}</p></div></li>' for t, x, c in aussi_l)
     chk = "".join(f'<li>{e(v)}</li>' for v in m["verifier"])
     opts = "".join(f'<a class="puce" href="{e(url_recherche(m, options=[o]))}">{e(nom)} avec {e(o)}</a>' for o in m["options"])
     ct = tableau_ct(slug, ref)
@@ -313,33 +409,28 @@ def page_modele(m: dict) -> str:
     <section class="hero-mod" style="--c:{m['couleur']}">
       <div class="hero-txt">
         <p class="kicker">{e(m['categorie'])} · mis à jour en {MAJ_TEXTE}</p>
-        <h1>{e(nom)} d'occasion : <span>quels moteurs éviter ?</span></h1>
+        <h1>{e(nom)} d'occasion : <span>quel moteur choisir, lequel éviter ?</span></h1>
         <p class="lead">{e(m['resume'])}</p>
         <div class="reponse"><b>En bref</b><p>{e(m['reponse'])}</p></div>
         <div class="actions">
-          <a class="btn" href="{e(url_recherche(m))}">Voir les annonces {e(nom)} <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn" href="#versions">Voir les versions fiables</a>
+          <a class="btn second" href="{e(url_recherche(m))}">Annonces {e(nom)} <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           {pastille(slug)}
         </div>
       </div>
       <div class="hero-vis">{photo(m['photo'], f"{nom} d'occasion", "ph-hero", credit=True, prioritaire=True) or silhouette(m['carrosserie'], m['couleur'], 'h', 'car big')}</div>
     </section>
 
+    {versions}
+
     <div class="grille-art">
       <article class="contenu">
-        <h2 id="eviter">{e(nom)} : ce qu'il faut éviter ou faire prouver</h2>
-        <ul class="avis ko">{ko}</ul>
-        <p class="outil-lien"><a href="/guide/moteurs-a-eviter">Vérifier une voiture précise : moteur, date et kilométrage →</a></p>
-
-        <h2 id="choisir">Quel moteur choisir ?</h2>
-        <ul class="avis ok">{ok}</ul>
+        {f'<h2 id="aussi">À savoir aussi</h2><ul class="avis ko">{aussi}</ul>' if aussi else ''}
 
         <h2 id="fiabilite">Fiabilité : les chiffres</h2>
         {sans}{ct}{pannes}{marque}
 
         {prix}
-
-        <h2 id="generations">Les générations</h2>
-        <ul class="gens">{gens}</ul>
 
         <h2 id="verifier">À vérifier pendant la visite</h2>
         <ul class="check">{chk}</ul>
@@ -371,6 +462,7 @@ def page_modele(m: dict) -> str:
       <h2 class="h-sec">Modèles similaires</h2>
       <div class="grille-mod">{proches_html}</div>
     </section>
+    {JS_CHOIX}
 """
     return page(chemin, titre, desc, corps, [article_ld(titre, desc, chemin, m["photo"]), fil_ld, faq_ld(m["faq"])],
                 image=f"/guide/photo/{m['photo']}.webp")
@@ -617,7 +709,7 @@ FAQ_GUIDE = [
 def page_index() -> str:
     chemin = "/guide/"
     titre = "Guide d'achat voiture d'occasion : modèles fiables"
-    desc = "Quelle voiture d'occasion acheter ? Moteurs fiables, pannes connues et classements : jeune permis, moins de 10 000 €, 20 000 €, 30 000 €."
+    desc = "Tapez une voiture : moteurs et années fiables, versions à éviter et points à regarder (turbo, EGR, FAP, chaîne, boîte). Guide gratuit, avec ses sources."
     fil_html, fil_ld = fil(("Guide d'achat", None))
     cats = {}
     for m in MODELES:
@@ -632,6 +724,23 @@ def page_index() -> str:
               ("Essayez à froid", "Un démarrage moteur froid révèle bruits de chaîne, fumées et voyants.")]
     regles_html = "".join(f'<li><span>{i}</span><div><b>{e(t)}</b><p>{e(d)}</p></div></li>' for i, (t, d) in enumerate(regles, 1))
     faq = "".join(f'<details><summary>{e(q)}</summary><p>{e(r)}</p></details>' for q, r in FAQ_GUIDE)
+    noms = json.dumps([[f"{m['marque']} {m['modele']}", m["slug"]] for m in sorted(MODELES, key=lambda x: (x["marque"], x["modele"]))], ensure_ascii=False)
+    raccourcis = "".join(f'<a class="puce" href="/guide/{k}">{e(PAR_SLUG[k]["modele"])}</a>' for k in ("peugeot-208", "renault-clio", "audi-a3", "volkswagen-golf", "bmw-serie-1", "peugeot-3008"))
+    chercheur = f"""<form class="cherche" id="cherche" role="search" action="/guide/"><label for="q-mod" class="sr">Modèle de voiture</label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+          <input id="q-mod" type="text" placeholder="Une A3, une 208, un Duster…" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="q-liste" />
+          <button class="btn" type="submit">Voir</button><ul id="q-liste" role="listbox" hidden></ul></form>
+        <div class="puces rapides">{raccourcis}</div>
+        <script>(function(){{var M={noms},f=document.getElementById("cherche"),q=document.getElementById("q-mod"),L=document.getElementById("q-liste"),sel=-1,R=[];
+          function n(s){{return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim()}}
+          function trouve(t){{t=n(t);if(!t)return[];var c=t.replace(/ /g,"");return M.filter(function(m){{var x=n(m[0]);return x.indexOf(t)>-1||x.replace(/ /g,"").indexOf(c)>-1||t.split(" ").every(function(k){{return (" "+x).indexOf(" "+k)>-1}})}})}}
+          function peint(){{var t=q.value.trim();R=trouve(t);sel=-1;L.textContent="";if(!t){{L.hidden=true;q.setAttribute("aria-expanded","false");return}}
+            if(!R.length){{var li=document.createElement("li");li.className="vide";li.textContent="Pas encore de fiche pour cette voiture. ";var a=document.createElement("a");a.href="/";a.textContent="Chercher les annonces";li.appendChild(a);L.appendChild(li)}}
+            R.slice(0,7).forEach(function(m,i){{var li=document.createElement("li"),a=document.createElement("a");a.href="/guide/"+m[1];a.textContent=m[0];a.id="q-"+i;li.setAttribute("role","option");li.appendChild(a);L.appendChild(li)}});L.hidden=false;q.setAttribute("aria-expanded","true")}}
+          q.addEventListener("input",peint);q.addEventListener("focus",peint);
+          q.addEventListener("keydown",function(ev){{var A=L.querySelectorAll("a[id]");if(ev.key==="Escape")L.hidden=true;if((ev.key==="ArrowDown"||ev.key==="ArrowUp")&&A.length){{ev.preventDefault();sel=(sel+(ev.key==="ArrowDown"?1:-1)+A.length)%A.length;[].forEach.call(A,function(a,i){{a.className=i===sel?"on":""}});q.setAttribute("aria-activedescendant","q-"+sel)}}}});
+          document.addEventListener("click",function(ev){{if(!f.contains(ev.target))L.hidden=true}});
+          f.addEventListener("submit",function(ev){{ev.preventDefault();R=trouve(q.value);if(R.length){{location.href="/guide/"+R[Math.max(sel,0)][1]}}else{{peint();var t=n(q.value).slice(0,30);if(t&&window.umami)try{{umami.track("fiche-absente",{{voiture:t}})}}catch(_){{}}}}}})}})();</script>"""
     vitrine = "".join(photo(k, alt, f"ph v{i}", prioritaire=True) for i, (k, alt) in
                       enumerate([("yaris-4", "Toyota Yaris hybride"), ("3008-2", "Peugeot 3008"), ("golf-7", "Volkswagen Golf 7")]))
     corps = f"""
@@ -640,8 +749,8 @@ def page_index() -> str:
       <div>
         <p class="kicker">Guide d'achat · {MAJ_TEXTE}</p>
         <h1>Quelle voiture d'occasion <span>acheter ?</span></h1>
-        <p class="lead">Les moteurs à éviter avec leurs dates, la fiabilité en vrais chiffres, les prix et ce qu'il faut vérifier avant de signer.
-        Chaque information importante renvoie à sa source.</p>
+        <p class="lead">Tapez la voiture qui vous plaît. Vous verrez quels moteurs et quelles années choisir, lesquels éviter, et quoi regarder dessus avant de l'acheter.</p>
+        {chercheur}
         <div class="grille-cl">{carte_outil()}{''.join(carte_classement(c) for c in CLASSEMENTS)}</div>
       </div>
       <div class="vitrine">{vitrine}</div>
@@ -649,7 +758,7 @@ def page_index() -> str:
 
     <section class="bloc">
       <h2 class="h-sec">Fiches modèles</h2>
-      <p class="sous">Moteurs à éviter et à choisir, fiabilité chiffrée, prix. La pastille indique le résultat au contrôle technique allemand.</p>
+      <p class="sous">{len(MODELES)} voitures, {sum(len(x["lignes"]) for l in VERSIONS.values() for x in l)} versions passées en revue, moteurs et boîtes compris.</p>
       {grilles}
       <p class="avert">Photos : Wikimedia Commons, licences libres Creative Commons (<a href="/guide/credits-photos">crédits photos</a>).</p>
     </section>
@@ -781,6 +890,49 @@ figure.ph-cred{flex:none;width:120px;aspect-ratio:16/10;border-radius:10px}.cred
 .cta-box{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 18%,transparent),rgba(255,255,255,.02) 60%)}
 .cta-titre{color:#fff;font-weight:650;font-size:20px;letter-spacing:-.02em;margin:0 0 14px}
 .pile{display:grid;gap:8px}
+/* Chercher une voiture */
+.cherche{position:relative;display:flex;align-items:center;gap:8px;max-width:560px;padding:6px 6px 6px 16px;border-radius:18px;background:#141418;border:1px solid rgba(255,255,255,.16);z-index:5}
+.cherche:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,91,31,.18)}
+.cherche>svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round}
+.cherche input{flex:1;min-width:0;height:46px;border:0;background:none;color:#fff;font:inherit;font-size:17px;outline:0}.cherche input::placeholder{color:var(--dim)}
+.cherche .btn{border:0;font:inherit;font-weight:600;cursor:pointer;height:46px;box-shadow:none}
+.cherche ul{position:absolute;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;border-radius:16px;background:#18181c;border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 50px -16px rgba(0,0,0,.9)}
+.cherche li a{display:block;padding:10px 12px;border-radius:10px;color:#fff;text-decoration:none}.cherche li a:hover,.cherche li a.on{background:rgba(255,255,255,.08)}
+.cherche li.vide{padding:10px 12px;color:var(--mut)}.cherche li.vide a{display:inline;padding:0;color:var(--acc)}
+.rapides{margin:12px 0 26px}.hero-guide{align-items:start}
+/* Choisir sa version */
+.btn.second{background:rgba(255,255,255,.07);box-shadow:none;border:1px solid var(--line)}
+.choix{margin:44px 0 0;scroll-margin-top:84px}.choix>.h-sec{margin-bottom:16px}
+.onglets{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px}.choix:not(.js) .onglets,.choix:not(.js) .filtres,.choix.js .gen-t{display:none}
+.ong{display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;text-align:left;cursor:pointer}
+.ong b{display:block;color:#fff;font-weight:600;font-size:15px;line-height:1.25}.ong small{font-size:13px}
+.ong[aria-pressed=true]{border-color:var(--acc);background:rgba(255,91,31,.09)}.ong:hover{border-color:rgba(255,255,255,.28)}.ong[aria-pressed=true]:hover{border-color:var(--acc)}
+.ph-ong{flex:none;width:72px;height:46px;margin:0;border-radius:10px;overflow:hidden;background:#141418}.ph-ong.vide{display:none}
+.gen-t{color:#fff;font-size:1.25rem;margin:26px 0 12px}.gen-t small{color:var(--mut);font-weight:400}
+.pic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%}.pic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.pic.ok{color:#4ade80;background:rgba(74,222,128,.14)}.pic.moy{color:#fbbf24;background:rgba(251,191,36,.14)}.pic.ko{color:#f87171;background:rgba(248,113,113,.15)}.pic.na{color:#a1a1aa;background:rgba(161,161,170,.14)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 20px}
+.duo>div{display:flex;gap:12px;padding:16px;border-radius:18px;border:1px solid var(--line)}.duo .ok{background:rgba(74,222,128,.05);border-color:rgba(74,222,128,.22)}.duo .ko{background:rgba(248,113,113,.05);border-color:rgba(248,113,113,.22)}.duo .moy{background:rgba(251,191,36,.05);border-color:rgba(251,191,36,.22)}
+.duo>div>div>b{display:block;color:#fff;line-height:30px}.duo ul{list-style:none;margin:2px 0 0;padding:0;color:var(--fg);font-size:15px}.duo li{padding:2px 0}.duo li.vide{color:var(--mut)}
+.duo .pic{background-color:transparent}.duo>.ok{color:inherit}.duo .pic.ok{background:rgba(74,222,128,.14)}.duo .pic.ko{background:rgba(248,113,113,.15)}.duo .pic.moy{background:rgba(251,191,36,.14)}
+.filtres{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{height:40px;padding:0 15px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:14.5px;cursor:pointer}
+.chips button[aria-pressed=true]{background:#fff;color:#0b0b0e;border-color:#fff;font-weight:600}
+.filtres label{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14.5px}.filtres select{height:40px;padding:0 10px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#141418;color:#fff;font:inherit;font-size:16px}
+.aide{color:var(--mut);font-size:14px;margin:8px 0 10px}
+.vers{border:1px solid var(--line);border-radius:20px;background:var(--card);overflow:hidden}.gen h4{color:#fff;font-size:1.05rem;margin:22px 0 10px}
+.ver+.ver{border-top:1px solid var(--line)}.ver summary{display:flex;gap:14px;align-items:flex-start;padding:15px 16px;cursor:pointer;list-style:none}.ver summary::-webkit-details-marker{display:none}
+.ver summary:hover{background:rgba(255,255,255,.025)}.ver summary:focus-visible,.chips button:focus-visible,.ong:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.v-txt{flex:1;min-width:0;display:flex;flex-direction:column}.v-nom{color:#fff;font-weight:650;font-size:16.5px;line-height:1.35}.v-nom em{font-style:normal;font-weight:400;color:var(--mut);white-space:nowrap}
+.viser{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;background:#4ade80;color:#06210f;font-size:12px;font-weight:700;vertical-align:2px}
+.v-meta{color:var(--mut);font-size:13.5px}.v-meta b{font-weight:600}.ok>summary .v-meta b,.leg b.ok{color:#4ade80}.moy>summary .v-meta b,.leg b.moy{color:#fbbf24}.ko>summary .v-meta b,.leg b.ko{color:#f87171}.leg b.na{color:var(--fg)}
+.v-dit{color:var(--fg);font-size:15px;line-height:1.5;margin-top:4px;max-width:78ch}.chev{flex:none;width:20px;height:20px;margin-top:5px;fill:none;stroke:var(--dim);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}.ver[open] .chev{transform:rotate(180deg)}
+.v-corps{padding:12px 16px 20px 60px}.preuve{margin:0 0 14px;color:var(--fg)}.preuve b{color:#fff}
+.pts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:18px 28px}
+.pts b{color:#fff}.pts p{margin:2px 0 0;font-size:14.5px;line-height:1.5;color:var(--fg)}.pts .quoi{color:var(--mut)}.pts .test{margin-top:6px}.pts .test span{color:var(--acc);font-weight:600}
+.v-src{display:flex;flex-wrap:wrap;gap:6px 20px;margin:16px 0 0;font-size:13.5px;color:var(--mut)}.v-src a{color:var(--acc);font-weight:600;text-decoration:none}.v-src .ref a{color:var(--mut);font-weight:400}
+.rien{padding:18px 16px;margin:0;color:var(--mut)}.choix .leg{margin-top:14px;max-width:110ch}.bilan{gap:14px}
+@media (max-width:640px){.duo{grid-template-columns:1fr}.v-corps{padding-left:16px}.ver summary{padding:14px 12px;gap:12px}.onglets{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:0 16px 4px;scrollbar-width:none}.ong{flex:none}.filtres{justify-content:flex-start}}
 /* Chiffres publics, tableaux, outil */
 .ct{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--fg)}.ct::before{content:"";width:8px;height:8px;border-radius:50%;background:#71717a;flex:none}
 .ct.ok::before{background:#4ade80}.ct.moy::before{background:#fbbf24}.ct.ko::before{background:#f87171}.ct.na{color:var(--dim)}

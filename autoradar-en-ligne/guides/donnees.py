@@ -3,7 +3,7 @@
 Règle : un chiffre ou une panne n'est publié que s'il a une source (guides/sources.py). Pas de note maison.
 """
 
-MAJ = "2027-01-01"          # date de mise à jour affichée et envoyée à Google
+MAJ = "2027-01-02"          # date de mise à jour affichée et envoyée à Google
 MAJ_TEXTE = "janvier 2027"
 
 # Identifiants utilisés par le moteur de recherche (catalogue AutoScout24)
@@ -87,11 +87,11 @@ MODELES = [{'slug': 'peugeot-208',
                'Embrayage : point de patinage pas trop haut',
                "Carnet d'entretien tamponné"],
   'options': ['CarPlay / Android Auto', 'Caméra 360°', 'Régulateur adaptatif'],
-  'faq': [("Quelle Clio d'occasion est la plus fiable ?", "Sur la Clio 4, le 1.5 dCi 90 ou le 0.9 TCe 90. Sur la Clio 5, L'argus conseille le 1.3 TCe en essence."),
+  'faq': [("Quelle Clio d'occasion est la plus fiable ?", "Sur la Clio 4, le 1.5 dCi 90, ou le 0.9 TCe 90 si sa chaîne est silencieuse à froid. Sur la Clio 5, L'argus conseille le 1.3 TCe en essence."),
           ('Quelle Clio faut-il éviter ?',
            'La Clio 4 1.2 TCe 120 fabriquée entre octobre 2012 et juillet 2016. Sur la Clio 5, un diesel de 2018 à mars 2020 sans preuve de rappel.'),
           ('Clio 4 ou Clio 5 ?', 'La Clio 4 se trouve entre 8 500 et 10 500 €. Comptez 12 000 à 15 000 € pour une Clio 5 récente.')],
-  'reponse': 'Clio 4 en 0.9 TCe 90 ou 1.5 dCi 90 pour un petit budget. À éviter : le 1.2 TCe 120 de 2012 à 2016.',
+  'reponse': 'Clio 4 en 1.5 dCi 90, ou en 0.9 TCe 90 si la chaîne est silencieuse à froid. Clio 5 en 1.3 TCe. À éviter : le 1.2 TCe 120 de 2012 à 2016.',
   'prix': [('Clio 4 TCe 90 ou dCi 90', '2012-2019, 80 000 à 120 000 km', '8 500 à 10 500 €', 'px-cc10'),
            ('Clio 5 TCe 100 ou E-Tech', '2020-2022, 20 000 à 50 000 km', '12 000 à 15 000 €', 'px-hess')]},
  {'slug': 'volkswagen-polo',
@@ -191,7 +191,7 @@ MODELES = [{'slug': 'peugeot-208',
            'à 6-7 ans contre 13,2 % en moyenne.'),
           ('Sandero 2 ou Sandero 3 ?',
            'Sandero 2 pour un budget de moins de 10 000 €. Sandero 3 pour la sécurité et le confort, en vérifiant la date de fabrication du moteur 1.0 TCe.')],
-  'reponse': 'Quel moteur choisir ? Sandero 2 : 0.9 TCe 90 ou 1.5 dCi 90. Sandero 3 : 1.0 TCe 90 fabriqué après septembre 2023, ou plus ancien avec preuve des '
+  'reponse': 'Sandero 2 : 1.0 SCe 75 ou 1.5 dCi 90, ou 0.9 TCe 90 si la chaîne est silencieuse à froid. Sandero 3 : 1.0 TCe 90 fabriqué après septembre 2023, ou plus ancien avec preuve des '
              'interventions.',
   'prix': [('Sandero 2 TCe 90 ou dCi 90', '2012-2020, 60 000 à 100 000 km', '6 500 à 9 500 €', 'px-cc10')]},
  {'slug': 'citroen-c3',
@@ -831,3 +831,6 @@ MOTEURS = [
      "aide": "Pas de prise en charge générale.",
      "src": ["edc"]},
 ]
+
+from modeles_plus import NOUVEAUX  # noqa: E402  (voitures ajoutées en janvier 2027)
+MODELES += NOUVEAUX
