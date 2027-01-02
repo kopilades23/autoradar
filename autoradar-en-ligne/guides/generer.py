@@ -279,13 +279,45 @@ def annees(de: int, a) -> str:
     return f"depuis {de}" if a is None else str(de) if de == a else f"{de}-{a}"
 
 
+AVIS_SEULS = {"fiches-auto.fr", "forum-mercedes.com"}  # sites nourris par des avis de propriétaires
+OFFICIELS = ("stellantis", "quechoisir", "adac.de", "tuvsud", "toyota", "tesla", "kia.com")  # constructeurs, associations, contrôle technique
+PREUVES = {2: ("solide", "Preuve solide", "recoupée par plusieurs sources ou par le constructeur"),
+           1: ("simple", "Une seule source", "un seul média automobile"),
+           0: ("faible", "Avis de propriétaires", "pas encore confirmé par la presse")}
+
+
+def editeur(cle: str) -> str:
+    return re.sub(r"^(www|media|de)\.", "", SOURCES[cle][1].split("/")[2])
+
+
+def niveau(src: list) -> int:
+    """Solidité des sources d'une ligne : 2 recoupé, 1 un seul média, 0 avis de propriétaires seulement."""
+    ed = {editeur(k) for k in src}
+    if any(o in x for x in ed for o in OFFICIELS):
+        return 2
+    presse = ed - AVIS_SEULS
+    return 2 if presse and len(ed) > 1 else 1 if presse else 0
+
+
+def controle() -> None:
+    """Refuse de générer si un avis tranché n'est pas assez sourcé."""
+    for slug, gens in VERSIONS.items():
+        for gen in gens:
+            assert gen["dates"], (slug, gen["nom"], "dates non sourcées")
+            for x in lignes_triees(gen):
+                ou = f"{slug} / {gen['nom']} / {x['nom']}"
+                assert x["avis"] != "ko" or len({editeur(k) for k in x["src"]}) >= 2, f"« à éviter » avec une seule source : {ou}"
+                assert not x.get("top") or (x["avis"] == "ok" and niveau(x["src"]) == 2), f"« à viser » mal recoupé : {ou}"
+                assert x["a"] is None or x["a"] >= x["de"], f"années inversées : {ou}"
+
+
 def lignes_triees(gen: dict) -> list:
     """Versions à viser d'abord, puis par avis. Chaque ligne reçoit son avis, sa phrase, ses points et ses sources."""
     out = []
     for x in gen["lignes"]:
         m = MOTEUR[x["cle"]]
         out.append({**x, "avis": x.get("avis") or m["avis"], "dit": x.get("dit") or m["dit"], "points": x.get("points") or m["points"],
-                    "src": x.get("src") or m["src"], "preuve": m.get("preuve"), "outil": m.get("outil")})
+                    "src": x.get("src") or m["src"], "preuve": x.get("preuve") or m.get("preuve"), "outil": m.get("outil")})
     return sorted(out, key=lambda x: (x["energie"] == "B", not x.get("top"), RANG[x["avis"]]))
 
 
@@ -301,12 +333,13 @@ def ligne_version(x: dict, ref: Refs) -> str:
     preuve = f'<p class="preuve"><b>Ce qui change tout :</b> {e(x["preuve"][0].lower() + x["preuve"][1:])}</p>' if x["avis"] == "ko" else ""
     outil = f'<a href="/guide/moteurs-a-eviter#{x["outil"]}">Vérifier avec la date et le kilométrage</a>' if x["outil"] else ""
     ch = f' <em>{e(x["ch"])}</em>' if x["ch"] else ""
+    n = niveau(x["src"])
     viser = '<span class="viser">À viser</span>' if x.get("top") else ""
     return f"""<details class="ver {x['avis']}" data-e="{x['energie']}" data-de="{x['de']}" data-a="{x['a'] or 2099}">
             <summary>{picto(x['avis'])}<span class="v-txt"><span class="v-nom">{e(x['nom'])}{ch}{viser}</span>
               <span class="v-meta">{ENERGIES[x['energie']]} · {annees(x['de'], x['a'])} · <b>{AVIS[x['avis']]}</b></span><span class="v-dit">{e(x['dit'])}</span></span>
               <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-            <div class="v-corps">{preuve}<ul class="pts">{pts}</ul><p class="v-src">{outil}<span>Sources{ref(*x['src'])}</span></p></div></details>"""
+            <div class="v-corps">{preuve}<ul class="pts">{pts}</ul><p class="v-src">{outil}<span class="niv {PREUVES[n][0]}"><b>{PREUVES[n][1]}</b>, {PREUVES[n][2]}{ref(*x['src'])}</span></p></div></details>"""
 
 
 def choix_version(m: dict, ref: Refs) -> str:
@@ -334,17 +367,19 @@ def choix_version(m: dict, ref: Refs) -> str:
                        + "".join(f'<button type="button" aria-pressed="false" data-f="{k}">{ENERGIES[k]}</button>' for k in ens)
                        + f'</div><label>Année de la voiture<select><option value="">Toutes</option>{"".join(f"<option>{a}</option>" for a in range(fin, gen["de"] - 1, -1))}</select></label></div>')
         blocs += f"""<section class="gen" data-g="{i}"><h3 class="gen-t">{e(gen['nom'])} <small>{annees(gen['de'], gen['a'])}</small></h3>
-          <div class="duo"><div class="ok">{picto('ok')}<div><b>À viser</b><ul>{puces(viser, "Aucune version ne se détache nettement : lisez la liste.")}</ul></div></div>
+          <div class="duo"><div class="ok">{picto('ok')}<div><b>{"À viser" if any(x.get("top") for x in l) else "Les moins risquées"}</b><ul>{puces(viser, "Aucune version ne se détache nettement : lisez la liste.")}</ul></div></div>
             {f'<div class="ko">{picto("ko")}<div><b>À éviter, sauf preuve</b><ul>{puces(fuir, "")}</ul></div></div>' if fuir else f'<div class="moy">{picto("moy")}<div><b>Rien à écarter d&#39;office, mais à vérifier de près</b><ul>{puces(prudence, "Entretien et rappels.")}</ul></div></div>'}</div>
           {filtres}<p class="aide">Touchez une ligne pour savoir quoi regarder sur la voiture.</p>
           <div class="vers">{moteurs}<p class="rien" hidden>Aucune version ne correspond. Changez l'année ou le carburant.</p></div>
-          {f'<h4>Boîte automatique</h4><div class="vers boites">{boites}</div>' if boites else ''}</section>"""
+          {f'<h4>Boîte automatique</h4><div class="vers boites">{boites}</div>' if boites else ''}
+          <p class="leg">Années et puissances relues moteur par moteur{ref(*gen["dates"])}. Les versions très rares ne sont pas listées.</p></section>"""
     return f"""<section class="choix" id="versions">
       <h2 class="h-sec">Quelle {e(nom)} choisir ?</h2>
       {f'<div class="onglets" role="group" aria-label="Génération">{onglets}</div>' if len(gens) > 1 else ''}
       {blocs}
       <p class="leg">Nos avis : <b class="ok">bon choix</b>, conseillé par une source ou sans défaut grave et répandu trouvé ; <b class="moy">à vérifier</b>, défaut connu mais contrôlable ;
-      <b class="ko">à éviter, sauf preuve</b>, casse connue ou version déconseillée ; <b class="na">peu de recul</b>, trop peu d'avis publiés. Ils résument des sources publiques et ne jugent pas une voiture précise.</p>
+      <b class="ko">à éviter, sauf preuve</b>, casse connue ou version déconseillée ; <b class="na">peu de recul</b>, trop peu d'avis publiés. Ils résument des sources publiques et ne jugent pas une voiture précise.
+      Une version n'est « à éviter » que si deux sources distinctes la mettent en cause. Le niveau de preuve est écrit dans chaque ligne.</p>
     </section>"""
 
 
@@ -930,7 +965,7 @@ figure.ph-cred{flex:none;width:120px;aspect-ratio:16/10;border-radius:10px}.cred
 .v-corps{padding:12px 16px 20px 60px}.preuve{margin:0 0 14px;color:var(--fg)}.preuve b{color:#fff}
 .pts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:18px 28px}
 .pts b{color:#fff}.pts p{margin:2px 0 0;font-size:14.5px;line-height:1.5;color:var(--fg)}.pts .quoi{color:var(--mut)}.pts .test{margin-top:6px}.pts .test span{color:var(--acc);font-weight:600}
-.v-src{display:flex;flex-wrap:wrap;gap:6px 20px;margin:16px 0 0;font-size:13.5px;color:var(--mut)}.v-src a{color:var(--acc);font-weight:600;text-decoration:none}.v-src .ref a{color:var(--mut);font-weight:400}
+.v-src{display:flex;flex-wrap:wrap;gap:6px 20px;margin:16px 0 0;font-size:13.5px;color:var(--mut)}.v-src a{color:var(--acc);font-weight:600;text-decoration:none}.v-src .niv b{color:var(--fg)}.v-src .niv::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#7d8590}.v-src .niv.solide::before{background:#3ecf7a}.v-src .niv.simple::before{background:#ffb224}.v-src .ref a{color:var(--mut);font-weight:400}
 .rien{padding:18px 16px;margin:0;color:var(--mut)}.choix .leg{margin-top:14px;max-width:110ch}.bilan{gap:14px}
 @media (max-width:640px){.duo{grid-template-columns:1fr}.v-corps{padding-left:16px}.ver summary{padding:14px 12px;gap:12px}.onglets{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:0 16px 4px;scrollbar-width:none}.ong{flex:none}.filtres{justify-content:flex-start}}
 /* Chiffres publics, tableaux, outil */
@@ -1020,6 +1055,7 @@ def page_credits() -> str:
 
 
 def main() -> None:
+    controle()
     SORTIE.mkdir(parents=True, exist_ok=True)
     (SORTIE / "guide.css").write_text(CSS.strip() + "\n" + ENTETE_CSS.strip() + "\n", encoding="utf-8")
     (SORTIE / "index.html").write_text(page_index(), encoding="utf-8")
